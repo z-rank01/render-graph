@@ -347,7 +347,18 @@ namespace render_graph
 
         // --- Extent and image count, clamped to surface capabilities ---
         VkExtent2D extent = config_.surface.drawable_extent(config_.surface.state);
+        // A minimized window reports currentExtent = { 0, 0 } with
+        // minImageExtent = maxImageExtent = { 0, 0 } on some platforms
+        // (observed on Windows/SDL3). Taking that value would hand
+        // vkCreateSwapchainKHR a 0x0 extent: the swapchain succeeds, its extent
+        // is stored as 0x0, the frame environment becomes 0x0, and every
+        // transient image the recipe declares fails descriptor validation one
+        // frame later. A swapchain is never legitimately 0x0, so floor the
+        // value before clamping (the clamp below cannot recover it, since the
+        // reported minimum is also 0).
         if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) extent = capabilities.currentExtent;
+        extent.width  = std::max(extent.width, 1u);
+        extent.height = std::max(extent.height, 1u);
         extent.width = std::clamp(extent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
         extent.height = std::clamp(extent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
         uint32_t image_count = std::max(capabilities.minImageCount, config_.frames_in_flight);
