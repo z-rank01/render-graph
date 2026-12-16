@@ -64,12 +64,12 @@ Vulkan 1.3 driver (Synchronization2, Dynamic Rendering, VMA)
 
 | 关注点 | 位置 |
 |--------|------|
-| 句柄表 / publish / find_handle / retire | `src/backend/vulkan/vulkan_device.cpp:27`（`handle_row`）、`:92`（`publish_handle`）、`:106`（`find_handle`） |
-| apply_resource_changes 事务 | `vulkan_device.cpp:206`（`apply_changes`） |
-| 每帧校验 + lowering + cache key | `vulkan_device.cpp:831` 起（`render_frame`） |
+| 句柄表 / publish / find_handle / retire | `src/backend/vulkan/vk_device.cpp:27`（`handle_row`）、`:92`（`publish_handle`）、`:106`（`find_handle`） |
+| apply_resource_changes 事务 | `vk_device.cpp:206`（`apply_changes`） |
+| 每帧校验 + lowering + cache key | `vk_device.cpp:831` 起（`render_frame`） |
 | 编译入口与八个 phase | `src/core/system.cpp:955`（`compile_graph`） |
-| 编译期句柄校验（describe 回调） | `system.cpp:239`（`build_resource_versions`）+ `vulkan_device.cpp:594`（回调注入） |
-| 每帧执行序列 | `vulkan_device.cpp:793`（`render_frame`）→ `:653`（`record_graph`） |
+| 编译期句柄校验（describe 回调） | `system.cpp:239`（`build_resource_versions`）+ `vk_device.cpp:594`（回调注入） |
+| 每帧执行序列 | `vk_device.cpp:793`（`render_frame`）→ `:653`（`record_graph`） |
 
 ## 3. 核心时序：两批 apply → 每帧 render
 
@@ -116,10 +116,10 @@ template <typename Tag> struct device_handle
 ```
 
 - 每类资源一张句柄表（buffer / image / sampler / pipeline / bindless 各一张），
-  表项 `handle_row{native, generation = 1, alive = false}`（`vulkan_device.cpp:27`）。
+  表项 `handle_row{native, generation = 1, alive = false}`（`vk_device.cpp:27`）。
 - 句柄**不是指针，是凭证**。`find_handle(table, handle)` 只有当
   `index` 未越界 && 表项 `alive` && `generation == 表项.generation` 才返回表项，
-  否则返回 null（`vulkan_device.cpp:106`）。
+  否则返回 null（`vk_device.cpp:106`）。
 - `generation == 0` 是空句柄哨兵；调用者绝不该构造它（apply 返回的句柄 generation 恒 ≥ 1）。
 
 ### 4.2 生命周期：publish / retire / generation++
@@ -143,20 +143,20 @@ retire（apply 的 retire 阶段，或显式 resource_retire_row）
 该次操作整体失败（apply 返回诊断 / 本帧 `failed`），**不产生半帧、不提交任何东西**：
 
 ```text
-[1] apply 的 validate 阶段（vulkan_device.cpp:246-281）
+[1] apply 的 validate 阶段（vk_device.cpp:246-281）
       buffer/image upload 的 destination、bindless publish 的 image/sampler/buffer
       --> find_handle 失败即报 "stale handle"，整批回滚、不发布任何新句柄。
 
-[2] render 帧级预校验（vulkan_device.cpp:854-882）
+[2] render 帧级预校验（vk_device.cpp:854-882）
       frame plan 里每个 persistent_buffer / persistent_image 资源行
       --> find_handle 失败即整帧 failed（"stale persistent buffer resource"）。
 
-[3] lowering 阶段（vulkan_device.cpp:940-1035）
+[3] lowering 阶段（vk_device.cpp:940-1035）
       draw / copy / dispatch 行引用的 pipeline/buffer 句柄
       --> 解析成 native 时 find_handle 失败即整帧 failed。
 
 [4] 编译阶段 build_resource_versions（system.cpp:271-330）
-      core 不认识句柄表，它通过注入的 describe_buffer/describe_image 回调（vulkan_device.cpp:594）
+      core 不认识句柄表，它通过注入的 describe_buffer/describe_image 回调（vk_device.cpp:594）
       把句柄换成真实 desc；回调内部就是 find_handle，返回 false 即
       compile_error_code::backend_failure "persistent buffer handle is stale"。
 ```
@@ -167,7 +167,7 @@ retire（apply 的 retire 阶段，或显式 resource_retire_row）
 
 ### 4.4 缓存到底缓存了什么
 
-设备侧 cache key（`vulkan_device.cpp:890-1035`）混合：
+设备侧 cache key（`vk_device.cpp:890-1035`）混合：
 
 - `plan.cache_key`（compile 侧 key，含调用者自增的 `frame_plan.cache_key`）；
 - 环境：extent / color format / `swapchain_initialized[image]`；
@@ -176,7 +176,7 @@ retire（apply 的 retire 阶段，或显式 resource_retire_row）
 - pass（kind/queue/name/行段范围）、attachment、buffer/image access（persistent 的
   buffer access 同样混入**句柄 index+generation**）。
 
-`rebuild_row_graph`（`vulkan_device.cpp:564`）在 key 完全一致时直接复用上次的
+`rebuild_row_graph`（`vk_device.cpp:564`）在 key 完全一致时直接复用上次的
 `compiled_graph_plan`，跳过编译与 VMA 重建。于是：
 
 - **命中缓存 ⇔ 本帧所有 persistent 句柄与上次完全相同**（index 和 generation 都进了 key）。
@@ -218,7 +218,7 @@ A：分两条路径：
 
 ## 5. 资源变更事务（apply_resource_changes）
 
-入口 `apply_changes`（`vulkan_device.cpp:206`）。一批 = 一个原子事务：任何一行失败，
+入口 `apply_changes`（`vk_device.cpp:206`）。一批 = 一个原子事务：任何一行失败，
 全部回滚，**不发布任何句柄 / bindless 槽**。
 
 ```text
@@ -238,7 +238,7 @@ A：分两条路径：
 [retire]    本批 retire 行：延迟销毁 + generation++（§4.2）
 ```
 
-`rollback()` 覆盖（`vulkan_device.cpp:295`）：回滚本批 staging slice（按 upload
+`rollback()` 覆盖（`vk_device.cpp:295`）：回滚本批 staging slice（按 upload
 checkpoint）、销毁本批新建 pipeline（index ≥ `pipeline_rows_before`，缓存命中复用旧行的
 不受影响）、释放 bindless/sampler 槽、销毁 image / buffer slice、`collect_retired()`
 立即回收。销毁一律带 `completed_submission` 门（本批从未提交，立刻安全）。
@@ -510,7 +510,7 @@ index+generation 等（§4.4）——两层 key 拼出最终的缓存门。
 
 ## 7. 每帧执行序列
 
-`render_frame`（`vulkan_device.cpp:793`）固定执行：
+`render_frame`（`vk_device.cpp:793`）固定执行：
 
 ```text
 render(recipe)
@@ -583,7 +583,7 @@ render(recipe)
 [7] create_swapchain   （B8G8R8A8_UNORM/SRGB 优先, FIFO, 每 image view+semaphore）
 [8] create_frame_rows  （每帧 cmd pool + primary buffer + semaphore + 预置 signal fence）
 [9] initialize_bindless（见 §9）
-之后 create_device（vulkan_device.cpp:1104）：
+之后 create_device（vk_device.cpp:1104）：
 [10] 创建 384MB device-local arena + graph_executor.set_context(...)
 ```
 
@@ -752,11 +752,11 @@ persistent 资源不因 resize 重建；resize 只销毁 swapchain 与尺寸相�
 | Descriptor Update-After-Bind（bindless） | `vk_bindless.cpp` | 单描述符集 ABI；录制中途可更新；零 set 切换 |
 | 非均匀索引（non-uniform indexing） | 强制的 feature 清单 | shader 用运行时下标访问表 |
 | VMA 子分配 / aliasing | `vk_vma.cpp` + executor | 显存按块 + 逻辑复用，慢路径只在计划变化 |
-| 编译期计划缓存 | `vulkan_device.cpp:rebuild_row_graph` | 稳态帧零编译、零 VMA 分配、零 pipeline 创建 |
+| 编译期计划缓存 | `vk_device.cpp:rebuild_row_graph` | 稳态帧零编译、零 VMA 分配、零 pipeline 创建 |
 
 ### 14.2 编译期计划缓存（回答"缓存到底省了什么"）
 
-`rebuild_row_graph`（`vulkan_device.cpp:564`）的完整快路径：
+`rebuild_row_graph`（`vk_device.cpp:564`）的完整快路径：
 
 ```text
 每帧：lowering + key（O(行数)）--> key == graph_cache_key 且 graph_valid？
