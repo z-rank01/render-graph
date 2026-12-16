@@ -23,6 +23,9 @@ namespace render_graph
         case format::B8G8R8A8_UNORM: return VK_FORMAT_B8G8R8A8_UNORM;
         case format::B8G8R8A8_SRGB: return VK_FORMAT_B8G8R8A8_SRGB;
         case format::D32_SFLOAT: return VK_FORMAT_D32_SFLOAT;
+        case format::R16G16B16A16_SFLOAT: return VK_FORMAT_R16G16B16A16_SFLOAT;
+        case format::R32_SFLOAT: return VK_FORMAT_R32_SFLOAT;
+        case format::R16G16_SFLOAT: return VK_FORMAT_R16G16_SFLOAT;
         case format::UNDEFINED: return VK_FORMAT_UNDEFINED;
         }
         return VK_FORMAT_UNDEFINED;
@@ -37,6 +40,9 @@ namespace render_graph
         case VK_FORMAT_B8G8R8A8_UNORM: return format::B8G8R8A8_UNORM;
         case VK_FORMAT_B8G8R8A8_SRGB: return format::B8G8R8A8_SRGB;
         case VK_FORMAT_D32_SFLOAT: return format::D32_SFLOAT;
+        case VK_FORMAT_R16G16B16A16_SFLOAT: return format::R16G16B16A16_SFLOAT;
+        case VK_FORMAT_R32_SFLOAT: return format::R32_SFLOAT;
+        case VK_FORMAT_R16G16_SFLOAT: return format::R16G16_SFLOAT;
         default: return format::UNDEFINED;
         }
     }

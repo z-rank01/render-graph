@@ -26,6 +26,9 @@ namespace render_graph
         bgra8_unorm,
         bgra8_srgb,
         depth32_float,
+        rgba16_float,
+        r32_float,
+        rg16_float,
     };
 
     enum class metal_filter : uint8_t { nearest, linear };
@@ -90,6 +93,9 @@ namespace render_graph
         case format::B8G8R8A8_UNORM: return metal_pixel_format::bgra8_unorm;
         case format::B8G8R8A8_SRGB: return metal_pixel_format::bgra8_srgb;
         case format::D32_SFLOAT: return metal_pixel_format::depth32_float;
+        case format::R16G16B16A16_SFLOAT: return metal_pixel_format::rgba16_float;
+        case format::R32_SFLOAT: return metal_pixel_format::r32_float;
+        case format::R16G16_SFLOAT: return metal_pixel_format::rg16_float;
         case format::UNDEFINED: return metal_pixel_format::invalid;
         }
         return metal_pixel_format::invalid;

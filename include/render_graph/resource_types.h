@@ -22,7 +22,10 @@ namespace render_graph
         B8G8R8A8_UNORM,
         B8G8R8A8_SRGB,
         D32_SFLOAT,
-        // ... add others as needed, mapping to VkFormat/DXGI_FORMAT
+        // R6-1: appended at the tail to keep existing descriptor hash values stable.
+        R16G16B16A16_SFLOAT,
+        R32_SFLOAT,
+        R16G16_SFLOAT,
     };
 
     enum class memory_domain : uint8_t

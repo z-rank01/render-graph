@@ -64,6 +64,8 @@ namespace render_graph::vulkan
             std::vector<std::uint8_t> swapchain_initialized; // H1：vector<bool> → uint8 列（与 core P3 同口径）
             frame_plan* current_plan = nullptr;
             std::vector<vk_indexed_indirect_draw_row> native_draws;
+            std::vector<vk_direct_indexed_draw_row> native_direct_indexed_draws;
+            std::vector<vk_direct_draw_row> native_direct_draws;
             std::vector<vk_buffer_copy_command_row> native_copies;
             std::vector<vk_dispatch_command_row> native_dispatches;
             std::vector<buffer_handle> frame_buffers;
@@ -153,6 +155,7 @@ namespace render_graph::vulkan
             case vertex_format::float3: return VK_FORMAT_R32G32B32_SFLOAT;
             case vertex_format::float4: return VK_FORMAT_R32G32B32A32_SFLOAT;
             case vertex_format::uint4: return VK_FORMAT_R32G32B32A32_UINT;
+            case vertex_format::unorm8x4: return VK_FORMAT_R8G8B8A8_UNORM;
             }
             return VK_FORMAT_UNDEFINED;
         }
@@ -175,6 +178,8 @@ namespace render_graph::vulkan
             output.raster.topology = source.topology == primitive_topology::line_list ? VK_PRIMITIVE_TOPOLOGY_LINE_LIST
                                    : source.topology == primitive_topology::point_list ? VK_PRIMITIVE_TOPOLOGY_POINT_LIST
                                                                                        : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            output.raster.polygon_mode = source.polygon == polygon_mode::line ? VK_POLYGON_MODE_LINE
+                                                                              : VK_POLYGON_MODE_FILL;
             output.raster.cull_mode = source.cull == cull_mode::none ? VK_CULL_MODE_NONE
                                     : source.cull == cull_mode::front ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT;
             output.raster.front_face = source.winding == front_face::clockwise ? VK_FRONT_FACE_CLOCKWISE
@@ -759,17 +764,42 @@ namespace render_graph::vulkan
                     else
                     {
                         ++state.statistics.draw_pass_executions;
-                        const auto rows = std::span(state.native_draws).subspan(
-                            source.indexed_indirect_draws.begin, source.indexed_indirect_draws.count);
-                        const auto push = state.current_plan->push_constants.subspan(
-                            source.push_constant_offset, source.push_constant_size);
-                        if (!state.runtime.record_indexed_indirect({
-                            .commands = commands,
-                            .area = passes.areas[pass],
-                            .push_constants = push,
-                            .push_stages = lower_stage_mask(source.push_constant_stage_mask),
-                            .rows = rows,
-                        })) return false;
+                        if (source.indexed_indirect_draws.count != 0)
+                        {
+                            const auto rows = std::span(state.native_draws).subspan(
+                                source.indexed_indirect_draws.begin, source.indexed_indirect_draws.count);
+                            const auto push = state.current_plan->push_constants.subspan(
+                                source.push_constant_offset, source.push_constant_size);
+                            if (!state.runtime.record_indexed_indirect({
+                                .commands = commands,
+                                .area = passes.areas[pass],
+                                .push_constants = push,
+                                .push_stages = lower_stage_mask(source.push_constant_stage_mask),
+                                .rows = rows,
+                            })) return false;
+                        }
+                        if (source.direct_indexed_draws.count != 0)
+                        {
+                            const auto rows = std::span(state.native_direct_indexed_draws).subspan(
+                                source.direct_indexed_draws.begin, source.direct_indexed_draws.count);
+                            if (!state.runtime.record_direct_indexed({
+                                .commands = commands,
+                                .area = passes.areas[pass],
+                                .push_constants = state.current_plan->push_constants,
+                                .rows = rows,
+                            })) return false;
+                        }
+                        if (source.direct_draws.count != 0)
+                        {
+                            const auto rows = std::span(state.native_direct_draws).subspan(
+                                source.direct_draws.begin, source.direct_draws.count);
+                            if (!state.runtime.record_direct_draws({
+                                .commands = commands,
+                                .area = passes.areas[pass],
+                                .push_constants = state.current_plan->push_constants,
+                                .rows = rows,
+                            })) return false;
+                        }
                     }
                 }
                 if (passes.kinds[pass] == pass_kind::raster && !state.graph_executor.end_raster_pass(commands))
@@ -877,6 +907,8 @@ namespace render_graph::vulkan
                     !valid_range(pass.buffer_copies, plan.buffer_copies.size()) ||
                     !valid_range(pass.dispatches, plan.dispatches.size()) ||
                     !valid_range(pass.indexed_indirect_draws, plan.indexed_indirect_draws.size()) ||
+                    !valid_range(pass.direct_indexed_draws, plan.direct_indexed_draws.size()) ||
+                    !valid_range(pass.direct_draws, plan.direct_draws.size()) ||
                     pass.push_constant_offset > plan.push_constants.size() ||
                     pass.push_constant_size > plan.push_constants.size() - pass.push_constant_offset)
                     return {.error = "Frame recipe contains an out-of-range pass row"};
@@ -884,10 +916,12 @@ namespace render_graph::vulkan
                      (pass.buffer_copies.count != 0 || pass.dispatches.count != 0)) ||
                     (pass.kind == pass_kind::compute &&
                      (pass.attachments.count != 0 || pass.buffer_copies.count != 0 ||
-                      pass.indexed_indirect_draws.count != 0)) ||
+                      pass.indexed_indirect_draws.count != 0 || pass.direct_indexed_draws.count != 0 ||
+                      pass.direct_draws.count != 0)) ||
                     (pass.kind == pass_kind::copy &&
                      (pass.attachments.count != 0 || pass.dispatches.count != 0 ||
-                      pass.indexed_indirect_draws.count != 0)))
+                      pass.indexed_indirect_draws.count != 0 || pass.direct_indexed_draws.count != 0 ||
+                      pass.direct_draws.count != 0)))
                     return {.error = "Frame pass contains commands incompatible with its pass kind"};
             }
             for (uint32_t index = 0; index < plan.resources.size(); ++index)
@@ -924,6 +958,8 @@ namespace render_graph::vulkan
 
             state.current_plan = &plan;
             state.native_draws.clear();
+            state.native_direct_indexed_draws.clear();
+            state.native_direct_draws.clear();
             state.native_copies.clear();
             state.native_dispatches.clear();
             uint64_t cache_key = hash_combine(plan.cache_key,
@@ -997,6 +1033,55 @@ namespace render_graph::vulkan
                     .stride = draw.stride,
                 });
                 if (draw.draw_count != 0) ++state.statistics.indirect_groups;
+            }
+            for (const auto& draw : plan.direct_indexed_draws)
+            {
+                const auto* pipeline = find_handle(state.pipelines, draw.pipeline);
+                const auto* vertex = find_handle(state.buffers, draw.vertex_buffer);
+                const auto* index = find_handle(state.buffers, draw.index_buffer);
+                if (!pipeline || !vertex || !index ||
+                    draw.push_constant_offset > plan.push_constants.size() ||
+                    draw.push_constant_size > plan.push_constants.size() - draw.push_constant_offset)
+                { state.current_plan = nullptr; return {.error = "Frame recipe references a stale direct indexed draw handle"}; }
+                state.native_direct_indexed_draws.push_back({
+                    .pipeline = pipeline->native.handle,
+                    .vertex_buffer = state.runtime.buffer(vertex->native.handle),
+                    .vertex_offset = vertex->native.slice.offset + draw.vertex_offset,
+                    .index_buffer = state.runtime.buffer(index->native.handle),
+                    .index_offset = index->native.slice.offset + draw.index_offset,
+                    .index_type = draw.indices == index_format::uint16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32,
+                    .index_count = draw.index_count,
+                    .instance_count = draw.instance_count,
+                    .first_index = draw.first_index,
+                    .vertex_offset_elements = draw.vertex_offset_elements,
+                    .first_instance = draw.first_instance,
+                    .scissor = draw.scissor,
+                    .push_constant_offset = draw.push_constant_offset,
+                    .push_constant_size = draw.push_constant_size,
+                    .push_stages = lower_stage_mask(draw.push_constant_stage_mask),
+                });
+            }
+            for (const auto& draw : plan.direct_draws)
+            {
+                const auto* pipeline = find_handle(state.pipelines, draw.pipeline);
+                const auto* vertex = draw.vertex_buffer ? find_handle(state.buffers, draw.vertex_buffer) : nullptr;
+                if (!pipeline || (draw.vertex_buffer && !vertex) ||
+                    draw.push_constant_offset > plan.push_constants.size() ||
+                    draw.push_constant_size > plan.push_constants.size() - draw.push_constant_offset)
+                { state.current_plan = nullptr; return {.error = "Frame recipe references a stale direct draw handle"}; }
+                state.native_direct_draws.push_back({
+                    .pipeline = pipeline->native.handle,
+                    .vertex_buffer = vertex ? state.runtime.buffer(vertex->native.handle) : VK_NULL_HANDLE,
+                    .vertex_offset = vertex ? (vertex->native.slice.offset + draw.vertex_offset) : 0,
+                    .vertex_count = draw.vertex_count,
+                    .instance_count = draw.instance_count,
+                    .first_vertex = draw.first_vertex,
+                    .first_instance = draw.first_instance,
+                    .scissor = draw.scissor,
+                    .push_constant_offset = draw.push_constant_offset,
+                    .push_constant_size = draw.push_constant_size,
+                    .push_stages = lower_stage_mask(draw.push_constant_stage_mask),
+                });
             }
             for (const auto& copy : plan.buffer_copies)
             {

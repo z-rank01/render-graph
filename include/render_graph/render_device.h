@@ -76,8 +76,10 @@ namespace render_graph
         float3,
         float4,
         uint4,
+        unorm8x4,
     };
     enum class primitive_topology : uint8_t { triangle_list, line_list, point_list };
+    enum class polygon_mode : uint8_t { fill, line };
     enum class cull_mode : uint8_t { none, front, back };
     enum class front_face : uint8_t { counter_clockwise, clockwise };
     enum class index_format : uint8_t { uint16, uint32 };
@@ -143,6 +145,7 @@ namespace render_graph
         std::vector<vertex_binding_row> vertex_bindings;
         std::vector<vertex_attribute_row> vertex_attributes;
         primitive_topology topology = primitive_topology::triangle_list;
+        polygon_mode polygon = polygon_mode::fill;
         cull_mode cull = cull_mode::back;
         front_face winding = front_face::counter_clockwise;
         bool depth_test = true;
@@ -293,6 +296,40 @@ namespace render_graph
         uint32_t first_instance = 0;
     };
 
+    struct draw_indexed_row
+    {
+        device_pipeline_handle pipeline;
+        device_buffer_handle vertex_buffer;
+        uint64_t vertex_offset = 0;
+        device_buffer_handle index_buffer;
+        uint64_t index_offset = 0;
+        index_format indices = index_format::uint32;
+        uint32_t index_count = 0;
+        uint32_t instance_count = 1;
+        uint32_t first_index = 0;
+        int32_t vertex_offset_elements = 0;
+        uint32_t first_instance = 0;
+        render_area scissor{}; // 0x0 falls back to pass render_area
+        uint32_t push_constant_offset = 0;
+        uint32_t push_constant_size = 0;
+        uint32_t push_constant_stage_mask = 0;
+    };
+
+    struct draw_row
+    {
+        device_pipeline_handle pipeline;
+        device_buffer_handle vertex_buffer; // optional: empty for vertex-less shaders (e.g. SV_VertexID)
+        uint64_t vertex_offset = 0;
+        uint32_t vertex_count = 0;
+        uint32_t instance_count = 1;
+        uint32_t first_vertex = 0;
+        uint32_t first_instance = 0;
+        render_area scissor{}; // 0x0 falls back to pass render_area
+        uint32_t push_constant_offset = 0;
+        uint32_t push_constant_size = 0;
+        uint32_t push_constant_stage_mask = 0;
+    };
+
     struct copy_buffer_row
     {
         device_buffer_handle source;
@@ -387,6 +424,8 @@ namespace render_graph
         frame_row_range buffer_copies;
         frame_row_range dispatches;
         frame_row_range indexed_indirect_draws;
+        frame_row_range direct_indexed_draws;
+        frame_row_range direct_draws;
         uint32_t push_constant_offset = 0;
         uint32_t push_constant_size = 0;
         uint32_t push_constant_stage_mask = 0;
@@ -404,6 +443,8 @@ namespace render_graph
         std::span<const frame_attachment_row> attachments;
         std::span<const std::byte> push_constants;
         std::span<const draw_indexed_indirect_row> indexed_indirect_draws;
+        std::span<const draw_indexed_row> direct_indexed_draws;
+        std::span<const draw_row> direct_draws;
         std::span<const copy_buffer_row> buffer_copies;
         std::span<const dispatch_row> dispatches;
     };

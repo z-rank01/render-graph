@@ -202,6 +202,24 @@ namespace render_graph
             const auto needs_depth_sampled = image_usage::DEPTH_STENCIL_ATTACHMENT | image_usage::SAMPLED;
             if ((desc.usage & needs_depth_sampled) == needs_depth_sampled && !capabilities().supports_depth_sampled)
                 return {false, "device cannot sample depth attachment images"};
+            if (physical_device != VK_NULL_HANDLE &&
+                (desc.fmt == format::R16G16B16A16_SFLOAT || desc.fmt == format::R32_SFLOAT ||
+                 desc.fmt == format::R16G16_SFLOAT))
+            {
+                VkFormatProperties format_props{};
+                vkGetPhysicalDeviceFormatProperties(physical_device, lower_vk_format(desc.fmt), &format_props);
+                const VkFormatFeatureFlags features = format_props.optimalTilingFeatures;
+                if ((desc.usage & image_usage::COLOR_ATTACHMENT) != image_usage::NONE &&
+                    (features & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) == 0)
+                    return {false, "device does not support floating-point format as color attachment"};
+                if ((desc.usage & image_usage::SAMPLED) != image_usage::NONE &&
+                    (features & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) == 0)
+                    return {false, "device does not support sampling floating-point format"};
+                if (desc.fmt != format::R32_SFLOAT &&
+                    (desc.usage & image_usage::SAMPLED) != image_usage::NONE &&
+                    (features & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) == 0)
+                    return {false, "device does not support linear filtering on 16-bit floating-point sampled image"};
+            }
             return {};
         }
 

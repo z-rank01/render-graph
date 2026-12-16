@@ -52,6 +52,26 @@ namespace render_graph::unit_test
         RG_CHECK(metal_buffer.persistently_mapped);
         RG_CHECK(lower_metal_image_desc(image).pixel_format == metal_pixel_format::rgba8_srgb);
 
+        // --- R6-1 floating-point color format lowering & round-trip across all three backends ---
+        const std::array<format, 3> float_formats{
+            format::R16G16B16A16_SFLOAT,
+            format::R32_SFLOAT,
+            format::R16G16_SFLOAT,
+        };
+        for (const format fmt : float_formats)
+        {
+            image_desc hdr_desc = image;
+            hdr_desc.fmt = fmt;
+            hdr_desc.usage = image_usage::COLOR_ATTACHMENT | image_usage::SAMPLED;
+            const auto vk_hdr = lower_vk_image_desc(hdr_desc);
+            RG_CHECK(vk_hdr.format != VK_FORMAT_UNDEFINED);
+            RG_CHECK(normalize_vk_image_desc(vk_hdr).fmt == fmt);
+            const auto dx_hdr = lower_dx12_image_desc(hdr_desc);
+            RG_CHECK(dx_hdr.Format != DXGI_FORMAT_UNKNOWN);
+            RG_CHECK(normalize_dx12_image_desc(dx_hdr).fmt == fmt);
+            RG_CHECK(lower_metal_image_desc(hdr_desc).pixel_format != metal_pixel_format::invalid);
+        }
+
         // --- Sampler lowering (R2): comparison sampler 三后端契约 ---
         const sampler_desc shadow_sampler{
             .min_filter = sampler_filter::nearest,

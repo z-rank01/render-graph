@@ -463,6 +463,56 @@ namespace render_graph
         std::span<const vk_indexed_indirect_draw_row> rows;
     };
 
+    struct vk_direct_indexed_draw_row
+    {
+        vk_pipeline_handle pipeline;
+        VkBuffer vertex_buffer = VK_NULL_HANDLE;
+        VkDeviceSize vertex_offset = 0;
+        VkBuffer index_buffer = VK_NULL_HANDLE;
+        VkDeviceSize index_offset = 0;
+        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
+        uint32_t index_count = 0;
+        uint32_t instance_count = 1;
+        uint32_t first_index = 0;
+        int32_t vertex_offset_elements = 0;
+        uint32_t first_instance = 0;
+        render_graph::render_area scissor{}; // 0x0 inherits pass area
+        uint32_t push_constant_offset = 0;
+        uint32_t push_constant_size = 0;
+        VkShaderStageFlags push_stages = 0;
+    };
+
+    struct vk_direct_indexed_record
+    {
+        VkCommandBuffer commands = VK_NULL_HANDLE;
+        render_graph::render_area area{};
+        std::span<const std::byte> push_constants;
+        std::span<const vk_direct_indexed_draw_row> rows;
+    };
+
+    struct vk_direct_draw_row
+    {
+        vk_pipeline_handle pipeline;
+        VkBuffer vertex_buffer = VK_NULL_HANDLE; // optional: VK_NULL_HANDLE for vertex-less draws
+        VkDeviceSize vertex_offset = 0;
+        uint32_t vertex_count = 0;
+        uint32_t instance_count = 1;
+        uint32_t first_vertex = 0;
+        uint32_t first_instance = 0;
+        render_graph::render_area scissor{}; // 0x0 inherits pass area
+        uint32_t push_constant_offset = 0;
+        uint32_t push_constant_size = 0;
+        VkShaderStageFlags push_stages = 0;
+    };
+
+    struct vk_direct_draw_record
+    {
+        VkCommandBuffer commands = VK_NULL_HANDLE;
+        render_graph::render_area area{};
+        std::span<const std::byte> push_constants;
+        std::span<const vk_direct_draw_row> rows;
+    };
+
     struct vk_buffer_copy_command_row
     {
         VkBuffer source = VK_NULL_HANDLE;
@@ -558,6 +608,8 @@ namespace render_graph
         void destroy_pipeline(vk_pipeline_handle) noexcept;
         [[nodiscard]] bool record_indexed_scene(const vk_indexed_scene_record&);
         [[nodiscard]] bool record_indexed_indirect(const vk_indexed_indirect_record&);
+        [[nodiscard]] bool record_direct_indexed(const vk_direct_indexed_record&);
+        [[nodiscard]] bool record_direct_draws(const vk_direct_draw_record&);
         [[nodiscard]] bool record_buffer_copies(VkCommandBuffer, std::span<const vk_buffer_copy_command_row>);
         [[nodiscard]] bool record_dispatches(const vk_dispatch_record&);
         [[nodiscard]] const vk_pipeline_table& pipelines() const noexcept { return pipeline_table_; }

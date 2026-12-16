@@ -38,6 +38,9 @@ namespace render_graph
         case format::B8G8R8A8_UNORM: return DXGI_FORMAT_B8G8R8A8_UNORM;
         case format::B8G8R8A8_SRGB: return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
         case format::D32_SFLOAT: return DXGI_FORMAT_D32_FLOAT;
+        case format::R16G16B16A16_SFLOAT: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+        case format::R32_SFLOAT: return DXGI_FORMAT_R32_FLOAT;
+        case format::R16G16_SFLOAT: return DXGI_FORMAT_R16G16_FLOAT;
         case format::UNDEFINED: return DXGI_FORMAT_UNKNOWN;
         }
         return DXGI_FORMAT_UNKNOWN;
@@ -53,6 +56,9 @@ namespace render_graph
         case DXGI_FORMAT_B8G8R8A8_UNORM: return format::B8G8R8A8_UNORM;
         case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return format::B8G8R8A8_SRGB;
         case DXGI_FORMAT_D32_FLOAT: return format::D32_SFLOAT;
+        case DXGI_FORMAT_R16G16B16A16_FLOAT: return format::R16G16B16A16_SFLOAT;
+        case DXGI_FORMAT_R32_FLOAT: return format::R32_SFLOAT;
+        case DXGI_FORMAT_R16G16_FLOAT: return format::R16G16_SFLOAT;
         default: return format::UNDEFINED;
         }
     }

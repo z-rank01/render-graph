@@ -181,7 +181,14 @@ namespace render_graph
             if (properties.apiVersion < VK_API_VERSION_1_3 || !has_extension(candidate, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) continue;
 
             // Skip devices missing any feature the backend relies on (bindless indexing, synchronization2, dynamicRendering).
-            VkPhysicalDeviceVulkan12Features features12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+            VkPhysicalDeviceVulkan11Features features11{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+            .shaderDrawParameters = VK_TRUE,
+        };
+        VkPhysicalDeviceVulkan12Features features12{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+            .pNext = &features11,
+        };
             VkPhysicalDeviceVulkan13Features features13{
                 .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                 .pNext = &features12,
@@ -264,7 +271,14 @@ namespace render_graph
                 .pQueuePriorities = &priority,
             });
         }
-        VkPhysicalDeviceVulkan12Features features12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceVulkan11Features features11{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+            .shaderDrawParameters = VK_TRUE,
+        };
+        VkPhysicalDeviceVulkan12Features features12{
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+            .pNext = &features11,
+        };
         features12.runtimeDescriptorArray = VK_TRUE;
         features12.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
         features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
@@ -282,10 +296,15 @@ namespace render_graph
             .synchronization2 = VK_TRUE,
             .dynamicRendering = VK_TRUE,
         };
+        VkPhysicalDeviceFeatures supported_features{};
+        vkGetPhysicalDeviceFeatures(device_table_.physical_device, &supported_features);
         VkPhysicalDeviceFeatures2 features2{
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
             .pNext = &features13,
-            .features = {.multiDrawIndirect = VK_TRUE},
+            .features = {
+                .multiDrawIndirect = VK_TRUE,
+                .fillModeNonSolid = supported_features.fillModeNonSolid,
+            },
         };
         constexpr std::array extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
         const VkDeviceCreateInfo create_info{

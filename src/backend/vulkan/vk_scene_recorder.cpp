@@ -106,6 +106,108 @@ namespace render_graph
         return true;
     }
 
+    bool vk_runtime::record_direct_indexed(const vk_direct_indexed_record& desc)
+    {
+        if (desc.commands == VK_NULL_HANDLE)
+        {
+            set_error("record_direct_indexed received an invalid command buffer");
+            return false;
+        }
+
+        set_area_viewport(desc.commands, desc.area);
+
+        for (const auto& row : desc.rows)
+        {
+            if (row.index_count == 0 || row.instance_count == 0) continue;
+
+            const VkPipeline native_pipeline = pipeline(row.pipeline);
+            const VkPipelineLayout layout = pipeline_layout(row.pipeline);
+            if (native_pipeline == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ||
+                row.vertex_buffer == VK_NULL_HANDLE || row.index_buffer == VK_NULL_HANDLE)
+            {
+                set_error("record_direct_indexed received a stale pipeline or buffer handle");
+                return false;
+            }
+            if (row.push_constant_offset > desc.push_constants.size() ||
+                row.push_constant_size > desc.push_constants.size() - row.push_constant_offset)
+            {
+                set_error("record_direct_indexed push-constant range is out of bounds");
+                return false;
+            }
+
+            const render_area active_scissor =
+                (row.scissor.width > 0 && row.scissor.height > 0) ? row.scissor : desc.area;
+            const VkRect2D scissor{{active_scissor.x, active_scissor.y},
+                                   {active_scissor.width, active_scissor.height}};
+            vkCmdSetScissor(desc.commands, 0, 1, &scissor);
+
+            vkCmdBindPipeline(desc.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, native_pipeline);
+            vkCmdBindDescriptorSets(desc.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                    &bindless_state_.set, 0, nullptr);
+            if (row.push_constant_size != 0)
+            {
+                vkCmdPushConstants(desc.commands, layout, row.push_stages, 0, row.push_constant_size,
+                                   desc.push_constants.data() + row.push_constant_offset);
+            }
+            vkCmdBindVertexBuffers(desc.commands, 0, 1, &row.vertex_buffer, &row.vertex_offset);
+            vkCmdBindIndexBuffer(desc.commands, row.index_buffer, row.index_offset, row.index_type);
+            vkCmdDrawIndexed(desc.commands, row.index_count, row.instance_count, row.first_index,
+                             row.vertex_offset_elements, row.first_instance);
+        }
+        return true;
+    }
+
+    bool vk_runtime::record_direct_draws(const vk_direct_draw_record& desc)
+    {
+        if (desc.commands == VK_NULL_HANDLE)
+        {
+            set_error("record_direct_draws received an invalid command buffer");
+            return false;
+        }
+
+        set_area_viewport(desc.commands, desc.area);
+
+        for (const auto& row : desc.rows)
+        {
+            if (row.vertex_count == 0 || row.instance_count == 0) continue;
+
+            const VkPipeline native_pipeline = pipeline(row.pipeline);
+            const VkPipelineLayout layout = pipeline_layout(row.pipeline);
+            if (native_pipeline == VK_NULL_HANDLE || layout == VK_NULL_HANDLE)
+            {
+                set_error("record_direct_draws received a stale pipeline handle");
+                return false;
+            }
+            if (row.push_constant_offset > desc.push_constants.size() ||
+                row.push_constant_size > desc.push_constants.size() - row.push_constant_offset)
+            {
+                set_error("record_direct_draws push-constant range is out of bounds");
+                return false;
+            }
+
+            const render_area active_scissor =
+                (row.scissor.width > 0 && row.scissor.height > 0) ? row.scissor : desc.area;
+            const VkRect2D scissor{{active_scissor.x, active_scissor.y},
+                                   {active_scissor.width, active_scissor.height}};
+            vkCmdSetScissor(desc.commands, 0, 1, &scissor);
+
+            vkCmdBindPipeline(desc.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, native_pipeline);
+            vkCmdBindDescriptorSets(desc.commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1,
+                                    &bindless_state_.set, 0, nullptr);
+            if (row.push_constant_size != 0)
+            {
+                vkCmdPushConstants(desc.commands, layout, row.push_stages, 0, row.push_constant_size,
+                                   desc.push_constants.data() + row.push_constant_offset);
+            }
+            if (row.vertex_buffer != VK_NULL_HANDLE)
+            {
+                vkCmdBindVertexBuffers(desc.commands, 0, 1, &row.vertex_buffer, &row.vertex_offset);
+            }
+            vkCmdDraw(desc.commands, row.vertex_count, row.instance_count, row.first_vertex, row.first_instance);
+        }
+        return true;
+    }
+
     // =============================================================================
     // Buffer copy recording
     // =============================================================================
